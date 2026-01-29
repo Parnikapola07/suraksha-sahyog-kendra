@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-file-invoice" style="color: var(--success-color);"></i> Government Schemes</h2>
+</div>
+
+<div class="filters" style="margin-bottom: 2rem; display: flex; gap: 1rem; overflow-x: auto; padding-bottom: 0.5rem;">
+    <a href="{{ url_for('schemes', category='All') }}" class="btn btn-primary">All</a>
+    <a href="{{ url_for('schemes', category='Housing') }}" class="btn"
+        style="background: white; border: 1px solid #ddd;">Housing</a>
+    <a href="{{ url_for('schemes', category='Education') }}" class="btn"
+        style="background: white; border: 1px solid #ddd;">Education</a>
+    <a href="{{ url_for('schemes', category='Agriculture') }}" class="btn"
+        style="background: white; border: 1px solid #ddd;">Agriculture</a>
+</div>
+
+<div class="schemes-grid"
+    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem;">
+    {% for scheme in schemes %}
+    <div class="scheme-card"
+        style="background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); border-top: 4px solid var(--success-color);">
+        <span
+            style="background: #e8f5e9; color: var(--success-color); padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.8rem; font-weight: bold;">{{
+            scheme.category }}</span>
+        <h3 style="margin: 1rem 0;">{{ scheme.name }}</h3>
+
+        <div style="margin-bottom: 1.5rem;">
+            <p><strong>Eligibility:</strong> {{ scheme.eligibility }}</p>
+        </div>
+
+        <div style="display: flex; gap: 1rem;">
+            <a href="{{ url_for('scheme_detail', scheme_id=scheme.id) }}" class="btn btn-primary"
+                style="flex: 1; text-align: center;">View Details</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="hero-section">
+    <span style="color: var(--primary-color); font-weight: bold; font-size: 0.9rem;">
+        <i class="fas fa-circle" style="font-size: 0.6rem;"></i> SYSTEM ONLINE
+    </span>
+    <h2 class="hero-title">Namaste, how can we help today?</h2>
+    <p style="color: #666; font-size: 1.1rem;">Tap a service below or use the microphone to ask for help in your
+        language.</p>
+</div>
+
+<div class="dashboard-grid">
+    <a href="{{ url_for('health') }}" class="service-card health">
+        <div class="card-icon"><i class="fas fa-hospital"></i></div>
+        <div class="card-title">Emergency Health</div>
+        <div class="card-desc">Tap for Ambulance or nearest Hospital.</div>
+    </a>
+
+    <a href="{{ url_for('transport') }}" class="service-card transport">
+        <div class="card-icon"><i class="fas fa-bus"></i></div>
+        <div class="card-title">Transport</div>
+        <div class="card-desc">Bus & Train schedules, Ticket status.</div>
+    </a>
+
+    <a href="{{ url_for('announcements') }}" class="service-card announcements">
+        <div class="card-icon"><i class="fas fa-bullhorn"></i></div>
+        <div class="card-title">Announcements</div>
+        <div class="card-desc">Local news, Weather alerts, & Events.</div>
+    </a>
+
+    <a href="{{ url_for('schemes') }}" class="service-card schemes">
+        <div class="card-icon"><i class="fas fa-file-invoice"></i></div>
+        <div class="card-title">Govt Schemes</div>
+        <div class="card-desc">Pension, Ration card, & Financial Aid.</div>
+    </a>
+
+    <a href="{{ url_for('complaints') }}" class="service-card complaints">
+        <div class="card-icon"><i class="fas fa-inbox"></i></div>
+        <div class="card-title">Complaint Box</div>
+        <div class="card-desc">Register a grievance or check status.</div>
+    </a>
+</div>
+{% endblock %}

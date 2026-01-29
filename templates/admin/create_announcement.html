@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2>Create New Announcement</h2>
+    <a href="{{ url_for('dashboard') }}" class="btn">&larr; Back to Dashboard</a>
+</div>
+
+<div class="card" style="background: white; padding: 2rem; border-radius: 12px; max-width: 800px; margin: 0 auto;">
+    <form method="POST">
+        <div class="form-group">
+            <label>Announcement Title</label>
+            <input type="text" name="title" required placeholder="e.g. Health Camp">
+        </div>
+
+        <div class="form-group">
+            <label>Content</label>
+            <textarea name="content" rows="4" required placeholder="Enter detailed announcement text..."></textarea>
+        </div>
+
+        <div class="form-group">
+            <label>Priority</label>
+            <select name="priority">
+                <option value="Normal">Normal</option>
+                <option value="High">High</option>
+                <option value="Critical">Critical</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Schedule Date (Optional)</label>
+            <input type="date" name="scheduled_time">
+        </div>
+
+        <div class="form-group">
+            <label>Voice Recording (Placeholder)</label>
+            <div style="border: 2px dashed #ccc; padding: 1rem; text-align: center; border-radius: 8px;">
+                <p>Click to Record Voice</p>
+                <button type="button" class="btn btn-primary" onclick="alert('Recording simulated...')"><i
+                        class="fas fa-microphone"></i> Rec</button>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Publish Announcement</button>
+    </form>
+</div>
+{% endblock %}

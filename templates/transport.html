@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Include Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-bus" style="color: var(--primary-color);"></i> Bus & Transport</h2>
+</div>
+
+<div class="transport-search"
+    style="background: white; padding: 2rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+    <div class="form-group">
+        <label>From</label>
+        <div
+            style="display: flex; align-items: center; background: #f1f3f4; padding: 0 1rem; border-radius: 6px; border: 1px solid #ccc;">
+            <i class="fas fa-map-marker-alt" style="color: var(--danger-color); margin-right: 0.5rem;"
+                onclick="locateUser()" title="Refresh Location" style="cursor: pointer;"></i>
+            <input type="text" id="fromLocation" value="Locating..." readonly
+                style="border: none; background: transparent; padding-left: 0; flex: 1;">
+        </div>
+        <small style="color: #666;">Auto-detected GPS Location</small>
+    </div>
+    <div class="form-group">
+        <label>To (Destination)</label>
+        <div style="display: flex; gap: 1rem;">
+            <input type="text" placeholder="Enter destination or speak..." id="destInput" onfocus="this.select()">
+            <button class="btn btn-primary" onclick="startVoiceInput()"><i class="fas fa-microphone"></i></button>
+        </div>
+    </div>
+    <button class="btn btn-primary" style="width: 100%;">Find Route</button>
+</div>
+
+<!-- Real Leaflet Map -->
+<div id="transportMap"
+    style="width: 100%; height: 350px; border-radius: 12px; margin-bottom: 2rem; border: 1px solid #ddd; z-index: 1;">
+</div>
+
+<h3>Upcoming Buses</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Route No</th>
+            <th>Destination</th>
+            <th>ETA</th>
+            <th>Status</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for bus in buses %}
+        <tr>
+            <td><span
+                    style="background: #e3f2fd; color: #1565c0; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: bold;">{{
+                    bus.route_no }}</span></td>
+            <td>{{ bus.destination }}</td>
+            <td style="color: var(--success-color); font-weight: bold;">{{ bus.eta }}</td>
+            <td>On Time</td>
+            <td><button class="btn btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.9rem;"
+                    onclick="focusBusOnMap()">Track</button></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}
+
+{% block scripts %}
+<!-- Include Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+    var map = L.map('transportMap').setView([20.5937, 78.9629], 5);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    var userMarker = null;
+
+    function locateUser() {
+        if (navigator.geolocation) {
+            document.getElementById('fromLocation').value = "Acquiring GPS...";
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+
+                    if (userMarker) {
+                        map.removeLayer(userMarker);
+                    }
+
+                    userMarker = L.marker([lat, lng]).addTo(map)
+                        .bindPopup("<b>Your Location</b>").openPopup();
+
+                    map.setView([lat, lng], 14);
+                    document.getElementById('fromLocation').value = "Lat: " + lat.toFixed(4) + ", Lng: " + lng.toFixed(4);
+                },
+                (error) => {
+                    console.error("Error getting location:", error);
+                    document.getElementById('fromLocation').value = "GPS Access Denied";
+                    alert("Please enable location access for automatic routing.");
+                }
+            );
+        } else {
+            alert("Geolocation is not supported by this browser.");
+        }
+    }
+
+    // Auto-locate
+    locateUser();
+
+    function focusBusOnMap() {
+        // Mock bus location logic relative to map center just for demo
+        var c = map.getCenter();
+        var busLoc = [c.lat + 0.005, c.lng + 0.005];
+        L.marker(busLoc).addTo(map).bindPopup("Bus 204A is here").openPopup();
+        map.setView(busLoc, 14);
+    }
+</script>
+{% endblock %}

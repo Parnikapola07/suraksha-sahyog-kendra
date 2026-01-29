@@ -1,0 +1,1580 @@
+PROJECT STRUCTURE
+=================
+./
+|   .gitignore
+|   app.py
+|   configurations.py
+|   database.py
+|   models.py
+|   requirements.txt
+|   instance/
+|   |   ssk.db
+|   routes/
+|   |   admin.py
+|   |   announcements.py
+|   |   complaints.py
+|   |   health.py
+|   |   schemes.py
+|   |   transport.py
+|   |   __init__.py
+|   static/
+|   |   assets/
+|   |   css/
+|   |   |   main.css
+|   |   js/
+|   |   |   voice.js
+|   templates/
+|   |   404.html
+|   |   announcements.html
+|   |   base.html
+|   |   complaints.html
+|   |   health.html
+|   |   home.html
+|   |   schemes.html
+|   |   scheme_detail.html
+|   |   transport.html
+|   |   admin/
+|   |   |   create_announcement.html
+|   |   |   dashboard.html
+|   |   |   login.html
+
+
+FILE CONTENTS
+=================
+
+# ---------------------------------------------------------
+# FILE: .\.gitignore
+# ---------------------------------------------------------
+
+__pycache__/
+*.pyc
+venv/
+.env
+
+# ---------------------------------------------------------
+# FILE: .\app.py
+# ---------------------------------------------------------
+
+from flask import Flask, render_template, request, session, jsonify, redirect, url_for
+from configurations import Config
+from database import db
+from models import Announcement, Scheme, Complaint
+
+# Initialize Flask App
+app = Flask(__name__)
+app.config.from_object(Config)
+
+# Initialize DB
+db.init_app(app)
+
+# Import Routes
+from routes.health import health_routes
+from routes.transport import transport_routes
+from routes.announcements import announcements_routes
+from routes.schemes import schemes_routes
+from routes.complaints import complaints_routes
+from routes.admin import admin_routes
+
+# Register Routes
+health_routes(app)
+transport_routes(app)
+announcements_routes(app)
+schemes_routes(app)
+complaints_routes(app)
+admin_routes(app)
+
+@app.route("/")
+def home():
+    return render_template("home.html")
+
+@app.route("/set_language/<lang>")
+def set_language(lang):
+    session['language'] = lang
+    return redirect(request.referrer or url_for('home'))
+
+@app.route("/api/voice_input", methods=["POST"])
+def voice_input():
+    # Placeholder for voice processing
+    return jsonify({"status": "success", "message": "Voice received"})
+
+@app.errorhandler(404)
+def page_not_found(e):
+    return render_template('404.html'), 404
+
+# Context processor to make language available to base layout
+@app.context_processor
+def inject_language():
+    return dict(current_language=session.get('language', 'English'))
+
+def create_initial_data():
+    if not Announcement.query.first():
+        a1 = Announcement(title="Polio Vaccination Drive", content="Sunday, 25th Jan at all centers", date="2024-01-20", priority="High")
+        a2 = Announcement(title="Water Supply Interruption", content="Maintenance work in Sector 4 on Tuesday", date="2024-01-22")
+        a3 = Announcement(title="New Pension Scheme", content="Apply before 31st March", date="2024-01-18")
+        db.session.add_all([a1, a2, a3])
+    
+    if not Scheme.query.first():
+        s1 = Scheme(name="PM Awas Yojana", category="Housing", eligibility="Income < 5L per annum", 
+                    description="Affordable housing for all.", 
+                    documents_str="Aadhaar|Income Certificate|Bank Passbook", 
+                    steps_str="Fill Form|Verify Docs|Receive subsidy")
+        s2 = Scheme(name="Digital India Internship", category="Education", eligibility="Students currently enrolled in University",
+                    description="Internship opportunity with NIC.",
+                    documents_str="College ID|Marksheets",
+                    steps_str="Apply Online|Interview|Selection")
+        s3 = Scheme(name="Kisan Credit Card", category="Agriculture", eligibility="Farmers with land holding",
+                    description="Credit support for farmers.",
+                    documents_str="Land Records|Aadhaar",
+                    steps_str="Visit Bank|Submit Land Docs|Get Card")
+        db.session.add_all([s1, s2, s3])
+
+    if not Complaint.query.first():
+         c1 = Complaint(id="CMP-4421", type="Street Light Issue", description="Light not working in street 5", status="Resolved", date="2023-12-10")
+         c2 = Complaint(id="CMP-9921", type="Water Leakage", description="Pipe burst near park", status="In Progress", date="2024-01-15")
+         db.session.add_all([c1, c2])
+
+    db.session.commit()
+
+if __name__ == "__main__":
+    with app.app_context():
+        db.create_all()
+        create_initial_data()
+    app.run(debug=True)
+
+# ---------------------------------------------------------
+# FILE: .\configurations.py
+# ---------------------------------------------------------
+
+import os
+
+class Config:
+    SECRET_KEY = os.environ.get('SECRET_KEY') or 'dev-secret-key-ssk'
+    DEBUG = True
+    APP_NAME = "Suraksha Sahyog Kendra"
+    SQLALCHEMY_DATABASE_URI = 'sqlite:///ssk.db'
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+# ---------------------------------------------------------
+# FILE: .\database.py
+# ---------------------------------------------------------
+
+from flask_sqlalchemy import SQLAlchemy
+
+db = SQLAlchemy()
+
+# ---------------------------------------------------------
+# FILE: .\models.py
+# ---------------------------------------------------------
+
+from database import db
+from datetime import datetime
+
+class Announcement(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(200), nullable=False)
+    content = db.Column(db.Text, nullable=False)
+    date = db.Column(db.String(20), nullable=False) # Storing as string for simplicity YYYY-MM-DD
+    priority = db.Column(db.String(20), default="Normal")
+    scheduled_time = db.Column(db.String(20), nullable=True)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "title": self.title,
+            "content": self.content,
+            "date": self.date,
+            "priority": self.priority
+        }
+
+class Scheme(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), nullable=False)
+    category = db.Column(db.String(100), nullable=False)
+    eligibility = db.Column(db.Text, nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    # Storing lists as piping joined strings for simple SQLite storage
+    documents_str = db.Column(db.Text, default="")
+    steps_str = db.Column(db.Text, default="")
+
+    @property
+    def documents(self):
+        return self.documents_str.split("|") if self.documents_str else []
+
+    @property
+    def steps(self):
+        return self.steps_str.split("|") if self.steps_str else []
+
+class Complaint(db.Model):
+    id = db.Column(db.String(20), primary_key=True)
+    type = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(50), default="Submitted")
+    date = db.Column(db.String(20), default=datetime.today().strftime("%Y-%m-%d"))
+
+# ---------------------------------------------------------
+# FILE: .\requirements.txt
+# ---------------------------------------------------------
+
+Flask==3.0.0
+Flask-SQLAlchemy==3.1.1
+
+# ---------------------------------------------------------
+# FILE: .\instance\ssk.db
+# ---------------------------------------------------------
+
+Error reading .\instance\ssk.db: 'utf-8' codec can't decode byte 0x89 in position 99: invalid start byte
+
+# ---------------------------------------------------------
+# FILE: .\routes\admin.py
+# ---------------------------------------------------------
+
+from flask import render_template, request, redirect, url_for, session, flash
+from models import Announcement, Complaint
+from database import db
+import datetime
+
+def admin_routes(app):
+    @app.route("/admin/login", methods=["GET", "POST"])
+    def login():
+        if request.method == "POST":
+            username = request.form.get("username")
+            password = request.form.get("password")
+            if username == "admin" and password == "admin":
+                session['admin_logged_in'] = True
+                return redirect(url_for('dashboard'))
+            else:
+                flash("Invalid credentials")
+        return render_template("admin/login.html")
+    
+    @app.route("/admin/logout")
+    def logout():
+        session.pop('admin_logged_in', None)
+        return redirect(url_for('login'))
+
+    @app.route("/admin/dashboard")
+    def dashboard():
+        if not session.get('admin_logged_in'):
+            return redirect(url_for('login'))
+        
+        pending_count = Complaint.query.filter(Complaint.status != 'Resolved').count()
+        resolved_count = Complaint.query.filter_by(status='Resolved').count()
+        
+        return render_template("admin/dashboard.html", stats={
+            "visitors": 1240,
+            "pending": pending_count,
+            "resolved": resolved_count
+        })
+
+    @app.route("/admin/announcements/create", methods=["GET", "POST"])
+    def create_announcement():
+        if not session.get('admin_logged_in'):
+            return redirect(url_for('login'))
+            
+        if request.method == "POST":
+            title = request.form.get("title")
+            content = request.form.get("content")
+            priority = request.form.get("priority", "Normal")
+            # Mock scheduling logic
+            scheduled_time = request.form.get("scheduled_time")
+            
+            new_announcement = Announcement(
+                title=title, 
+                content=content, 
+                date=datetime.date.today().strftime("%Y-%m-%d"), 
+                priority=priority, 
+                scheduled_time=scheduled_time
+            )
+            db.session.add(new_announcement)
+            db.session.commit()
+            
+            flash("Announcement Published Successfully!")
+            return redirect(url_for('dashboard'))
+            
+        return render_template("admin/create_announcement.html")
+
+# ---------------------------------------------------------
+# FILE: .\routes\announcements.py
+# ---------------------------------------------------------
+
+from flask import render_template
+from models import Announcement
+
+def announcements_routes(app):
+    @app.route("/announcements")
+    def announcements():
+        all_announcements = Announcement.query.order_by(Announcement.date.desc()).all()
+        return render_template("announcements.html", announcements=all_announcements)
+
+# ---------------------------------------------------------
+# FILE: .\routes\complaints.py
+# ---------------------------------------------------------
+
+from flask import render_template, request
+from models import Complaint
+from database import db
+import random
+import datetime
+
+def complaints_routes(app):
+    @app.route("/complaints", methods=["GET", "POST"])
+    def complaints():
+        complaint_id = None
+        if request.method == "POST":
+            c_type = request.form.get("type")
+            description = request.form.get("description")
+            
+            complaint_id = f"CMP-{random.randint(1000,9999)}"
+            new_complaint = Complaint(id=complaint_id, type=c_type, description=description, status="Submitted", date=datetime.date.today().strftime("%Y-%m-%d"))
+            db.session.add(new_complaint)
+            db.session.commit()
+        
+        history = Complaint.query.order_by(Complaint.date.desc()).all()
+        return render_template("complaints.html", complaint_id=complaint_id, history=history)
+
+# ---------------------------------------------------------
+# FILE: .\routes\health.py
+# ---------------------------------------------------------
+
+from flask import render_template, jsonify, request
+
+def health_routes(app):
+    @app.route("/health")
+    def health():
+        # Mock data for nearest hospitals
+        hospitals = [
+            {"name": "City General Hospital", "distance": "2.5 km", "available_beds": 12, "phone": "108"},
+            {"name": "Community Health Center", "distance": "4.1 km", "available_beds": 5, "phone": "080-223344"},
+            {"name": "Trauma Care Unit", "distance": "6.0 km", "available_beds": 8, "phone": "080-556677"}
+        ]
+        return render_template("health.html", hospitals=hospitals)
+
+    @app.route("/api/emergency_call", methods=["POST"])
+    def emergency_call():
+        # Log the call
+        print("EMERGENCY CALL INITIATED")
+        return jsonify({"status": "calling", "message": "Connecting to 108..."})
+
+# ---------------------------------------------------------
+# FILE: .\routes\schemes.py
+# ---------------------------------------------------------
+
+from flask import render_template, request
+from models import Scheme
+
+def schemes_routes(app):
+    @app.route("/schemes")
+    def schemes():
+        category_filter = request.args.get('category')
+        
+        if category_filter and category_filter != 'All':
+            schemes_list = Scheme.query.filter(Scheme.category.ilike(category_filter)).all()
+        else:
+            schemes_list = Scheme.query.all()
+            
+        return render_template("schemes.html", schemes=schemes_list)
+
+    @app.route("/schemes/<int:scheme_id>")
+    def scheme_detail(scheme_id):
+        scheme = Scheme.query.get_or_404(scheme_id)
+        return render_template("scheme_detail.html", scheme=scheme)
+
+# ---------------------------------------------------------
+# FILE: .\routes\transport.py
+# ---------------------------------------------------------
+
+from flask import render_template
+
+def transport_routes(app):
+    @app.route("/transport")
+    def transport():
+        # Mock data for buses
+        buses = [
+            {"route_no": "204A", "destination": "Central Station", "eta": "5 mins"},
+            {"route_no": "101B", "destination": "Market Yard", "eta": "12 mins"},
+            {"route_no": "305C", "destination": "District Court", "eta": "20 mins"}
+        ]
+        return render_template("transport.html", buses=buses)
+
+# ---------------------------------------------------------
+# FILE: .\routes\__init__.py
+# ---------------------------------------------------------
+
+
+# ---------------------------------------------------------
+# FILE: .\static\css\main.css
+# ---------------------------------------------------------
+
+:root {
+    --primary-color: #1a73e8; /* Gov Blue */
+    --secondary-color: #ff9933; /* Saffron hint */
+    --success-color: #138000; /* Green */
+    --danger-color: #d93025;
+    --background-color: #f8f9fa;
+    --text-color: #202124;
+    --card-bg: #ffffff;
+    --font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+    font-family: var(--font-family);
+    background-color: var(--background-color);
+    color: var(--text-color);
+    margin: 0;
+    padding: 0;
+    line-height: 1.6;
+}
+
+header {
+    background-color: #ffffff;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    padding: 1rem 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 5px solid var(--secondary-color);
+}
+
+.logo-container {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.logo-icon {
+    font-size: 2rem;
+    color: var(--primary-color);
+}
+
+.app-title {
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: var(--text-color);
+    margin: 0;
+}
+
+.app-subtitle {
+    font-size: 0.85rem;
+    color: #5f6368;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+nav ul {
+    list-style: none;
+    display: flex;
+    gap: 1.5rem;
+    padding: 0;
+    margin: 0;
+}
+
+nav a {
+    text-decoration: none;
+    color: var(--text-color);
+    font-weight: 500;
+}
+
+nav a:hover {
+    color: var(--primary-color);
+}
+
+main {
+    padding: 2rem;
+    max-width: 1200px;
+    margin: 0 auto;
+    min-height: 80vh;
+}
+
+/* Home Dashboard Grid */
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.5rem;
+    margin-top: 2rem;
+}
+
+.service-card {
+    background: var(--card-bg);
+    border-radius: 12px;
+    padding: 2rem;
+    text-align: center;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    transition: transform 0.2s, box-shadow 0.2s;
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 200px;
+    border-left: 5px solid transparent;
+}
+
+.service-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 12px rgba(0,0,0,0.1);
+}
+
+.service-card.health { border-left-color: #e53935; }
+.service-card.transport { border-left-color: #1e88e5; }
+.service-card.announcements { border-left-color: #fb8c00; }
+.service-card.schemes { border-left-color: #43a047; }
+.service-card.complaints { border-left-color: #8e24aa; }
+
+.card-icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+}
+
+.health .card-icon { color: #e53935; background: #ffebee; padding: 1rem; border-radius: 50%; }
+.transport .card-icon { color: #1e88e5; background: #e3f2fd; padding: 1rem; border-radius: 50%; }
+.announcements .card-icon { color: #fb8c00; background: #fff3e0; padding: 1rem; border-radius: 50%; }
+.schemes .card-icon { color: #43a047; background: #e8f5e9; padding: 1rem; border-radius: 50%; }
+.complaints .card-icon { color: #8e24aa; background: #f3e5f5; padding: 1rem; border-radius: 50%; }
+
+.card-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+}
+
+.card-desc {
+    font-size: 0.9rem;
+    color: #666;
+}
+
+/* Buttons */
+.btn {
+    display: inline-block;
+    padding: 0.75rem 1.5rem;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-size: 1rem;
+    font-weight: 500;
+    text-decoration: none;
+    transition: background-color 0.2s;
+}
+
+.btn-primary {
+    background-color: var(--primary-color);
+    color: white;
+}
+
+.btn-primary:hover {
+    background-color: #1558b0;
+}
+
+.btn-danger {
+    background-color: var(--danger-color);
+    color: white;
+}
+
+.voice-btn {
+    background-color: var(--primary-color);
+    color: white;
+    border-radius: 50%;
+    width: 60px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    cursor: pointer;
+}
+
+/* Forms */
+.form-group {
+    margin-bottom: 1.5rem;
+}
+
+label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+}
+
+input, select, textarea {
+    width: 100%;
+    padding: 0.8rem;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 1rem;
+    font-family: inherit;
+}
+
+/* Footer */
+footer {
+    text-align: center;
+    padding: 2rem;
+    background: #fff;
+    margin-top: 3rem;
+    color: #666;
+    font-size: 0.9rem;
+    border-top: 1px solid #eee;
+}
+
+/* Utility */
+.text-center { text-align: center; }
+.mt-4 { margin-top: 2rem; }
+.mb-4 { margin-bottom: 2rem; }
+
+.hero-section {
+    text-align: center;
+    margin-bottom: 3rem;
+}
+
+.hero-title {
+    font-size: 2.5rem;
+    margin-bottom: 0.5rem;
+}
+
+/* Responsive Table */
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.data-table th, .data-table td {
+    padding: 1rem;
+    text-align: left;
+    border-bottom: 1px solid #eee;
+}
+
+.data-table th {
+    background-color: #f8f9fa;
+    font-weight: 600;
+}
+
+# ---------------------------------------------------------
+# FILE: .\static\js\voice.js
+# ---------------------------------------------------------
+
+// Voice Interaction Logic using Web Speech API
+
+// --- Text-to-Speech (TTS) ---
+function speakText(text) {
+    if ('speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        // Attempt to select a relevant voice (e.g., Indian English)
+        const voices = window.speechSynthesis.getVoices();
+        const preferredVoice = voices.find(v => v.lang.includes('IN') || v.name.includes('India'));
+        if (preferredVoice) utterance.voice = preferredVoice;
+
+        window.speechSynthesis.speak(utterance);
+    } else {
+        console.warn("TTS not supported in this browser.");
+    }
+}
+
+// --- Speech-to-Text (STT) ---
+let recognition;
+let isListening = false;
+
+function initSpeechRecognition() {
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        recognition = new SpeechRecognition();
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        recognition.lang = 'en-IN'; // Default to Indian English, can be dynamic based on session
+
+        recognition.onstart = () => {
+            isListening = true;
+            // Visual cue could be added here
+            console.log("Voice recognition started...");
+        };
+
+        recognition.onend = () => {
+            isListening = false;
+            console.log("Voice recognition ended.");
+        };
+
+        recognition.onresult = (event) => {
+            const transcript = event.results[0][0].transcript;
+            console.log("Recognized:", transcript);
+            handleVoiceCommand(transcript);
+        };
+
+        recognition.onerror = (event) => {
+            console.error("Speech recognition error", event.error);
+            alert("Could not recognize voice. Please try again.");
+        };
+
+    } else {
+        alert("Voice input is not supported in this browser. Please use Chrome/Edge.");
+    }
+}
+
+function startVoiceInput() {
+    if (!recognition) initSpeechRecognition();
+
+    if (isListening) {
+        recognition.stop();
+    } else {
+        try {
+            recognition.start();
+            speakText("Listening...");
+        } catch (e) {
+            console.error(e);
+        }
+    }
+}
+
+function handleVoiceCommand(text) {
+    // Simple command parsing logic
+    const inputLower = text.toLowerCase();
+
+    // Fill active inputs if any
+    const activeInput = document.querySelector('input:focus, textarea:focus');
+    if (activeInput) {
+        activeInput.value = text;
+        speakText("I heard " + text);
+        return;
+    }
+
+    // Global Navigation Commands
+    if (inputLower.includes("home")) {
+        speakText("Going to home");
+        window.location.href = "/";
+    } else if (inputLower.includes("health") || inputLower.includes("hospital")) {
+        speakText("Opening Health Services");
+        window.location.href = "/health";
+    } else if (inputLower.includes("bus") || inputLower.includes("transport")) {
+        speakText("Opening Transport Services");
+        window.location.href = "/transport";
+    } else {
+        speakText("I didn't catch that. You said " + text);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    console.log("SSK Voice Assistant Loaded (Real API)");
+    initSpeechRecognition();
+
+    // Initialize TTS voices (sometimes they load async)
+    window.speechSynthesis.onvoiceschanged = () => {
+        console.log("TTS Voices loaded");
+    };
+});
+
+# ---------------------------------------------------------
+# FILE: .\templates\404.html
+# ---------------------------------------------------------
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Page Not Found - SSK</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    <style>
+        .error-container {
+            text-align: center;
+            padding: 4rem;
+        }
+
+        .error-code {
+            font-size: 4rem;
+            font-weight: bold;
+            color: #ccc;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="error-container">
+        <div class="error-code">404</div>
+        <h2>Oops! Page Not Found</h2>
+        <p>The page you are looking for does not exist or has been moved.</p>
+        <a href="{{ url_for('home') }}" class="btn btn-primary" style="margin-top: 1rem;">Go Home</a>
+    </div>
+</body>
+
+</html>
+# ---------------------------------------------------------
+# FILE: .\templates\announcements.html
+# ---------------------------------------------------------
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-bullhorn" style="color: #fb8c00;"></i> Announcements</h2>
+</div>
+
+<div class="announcements-list">
+    {% for ann in announcements %}
+    <div class="announcement-card"
+        style="background: white; border-left: 4px solid #fb8c00; padding: 1.5rem; margin-bottom: 1rem; border-radius: 0 8px 8px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+            <div>
+                <span style="font-size: 0.8rem; color: #888; text-transform: uppercase;">{{ ann.date }}</span>
+                <h3 style="margin: 0.5rem 0;">{{ ann.title }}</h3>
+                <p style="color: #444;">{{ ann.content }}</p>
+            </div>
+            <button class="btn" style="color: var(--primary-color);" onclick="alert('Playing Audio...')">
+                <i class="fas fa-volume-up fa-2x"></i>
+            </button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
+# ---------------------------------------------------------
+# FILE: .\templates\base.html
+# ---------------------------------------------------------
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Suraksha Sahyog Kendra{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+
+<body>
+    <header>
+        <div class="logo-container">
+            <i class="fas fa-landmark logo-icon"></i>
+            <div>
+                <h1 class="app-title">Suraksha Sahyog Kendra</h1>
+                <p class="app-subtitle">Govt. Service Portal</p>
+            </div>
+        </div>
+        <nav>
+            <ul>
+                <li><a href="{{ url_for('home') }}">Home</a></li>
+                <!-- Show Logout if logged in is tricky without passing user to every template, 
+                     but we can link to login which redirects to dashboard if logged in -->
+                <li><a href="{{ url_for('login') }}">Admin</a></li>
+                <li style="display: flex; align-items: center;">
+                    <i class="fas fa-globe"></i>&nbsp;
+                    <select style="width: auto; padding: 0.2rem;" onchange="window.location.href=this.value">
+                        <option value="{{ url_for('set_language', lang='English') }}" {% if current_language=='English'
+                            %}selected{% endif %}>English</option>
+                        <option value="{{ url_for('set_language', lang='Hindi') }}" {% if current_language=='Hindi'
+                            %}selected{% endif %}>Hindi</option>
+                        <option value="{{ url_for('set_language', lang='Telugu') }}" {% if current_language=='Telugu'
+                            %}selected{% endif %}>Telugu</option>
+                    </select>
+                </li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+    <div class="voice-btn" onclick="startVoiceInput()" title="Tap to Speak">
+        <i class="fas fa-microphone"></i>
+    </div>
+
+    <footer>
+        <p>&copy; 2024 Suraksha Sahyog Kendra. Government of India.</p>
+        <p><a href="#">Help & Support</a> | <a href="#">Emergency Contacts</a></p>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/voice.js') }}"></script>
+    <script>
+        // Simple mock translation for demo purposes based on session content
+        const lang = "{{ current_language }}";
+        if (lang !== "English") {
+            console.log("Mock translating page to " + lang);
+            // In a real app, we would use a library or backend translation
+        }
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+
+</html>
+# ---------------------------------------------------------
+# FILE: .\templates\complaints.html
+# ---------------------------------------------------------
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-inbox" style="color: #8e24aa;"></i> Complaint Box</h2>
+</div>
+
+<div class="row" style="display: flex; flex-wrap: wrap; gap: 2rem;">
+    <div class="col-md-6" style="flex: 1; min-width: 300px;">
+        <div class="card"
+            style="background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <h3 style="margin-top: 0;">Register New Complaint</h3>
+
+            {% if complaint_id %}
+            <div
+                style="background: #e8f5e9; padding: 1rem; border-radius: 8px; border: 1px solid #c8e6c9; margin-bottom: 1rem;">
+                <strong style="color: var(--success-color);">Success!</strong> Your Complaint ID is <strong>{{
+                    complaint_id }}</strong>
+            </div>
+            {% endif %}
+
+            <form method="POST">
+                <div class="form-group">
+                    <label>Complaint Type</label>
+                    <select name="type">
+                        <option>Street Light Issue</option>
+                        <option>Water Leakage</option>
+                        <option>Garbage Collection</option>
+                        <option>Other</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Description (Type or Speak)</label>
+                    <div style="position: relative;">
+                        <textarea name="description" rows="5" placeholder="Describe your issue..."></textarea>
+                        <button type="button" onclick="startVoiceInput()"
+                            style="position: absolute; bottom: 10px; right: 10px; background: none; border: none; color: var(--primary-color); cursor: pointer;">
+                            <i class="fas fa-microphone fa-lg"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%;">Submit Complaint</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-md-6" style="flex: 1; min-width: 300px;">
+        <h3>My Complaints</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Complaint ID</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in history %}
+                <tr>
+                    <td>{{ item.id }}</td>
+                    <td>{{ item.date }}</td>
+                    <td>
+                        <span
+                            style="padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.85rem; font-weight: bold; background: #eee;">
+                            {{ item.status }}
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+# ---------------------------------------------------------
+# FILE: .\templates\health.html
+# ---------------------------------------------------------
+
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Include Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-heartbeat" style="color: var(--danger-color);"></i> Emergency Health Services</h2>
+    <div style="display: flex; gap: 1rem;">
+        <button class="btn btn-danger" onclick="initiateEmergencyCall()"><i class="fas fa-phone-alt"></i> CALL
+            108</button>
+        <button class="btn btn-primary" onclick="startVoiceInput()"><i class="fas fa-microphone"></i> Voice
+            Search</button>
+    </div>
+</div>
+
+<div class="row" style="display: flex; gap: 2rem; flex-wrap: wrap;">
+    <div style="flex: 1; min-width: 300px;">
+        <div class="search-box mb-4">
+            <label>Find Nearest Help</label>
+            <div class="form-group" style="position: relative;">
+                <input type="text" placeholder="Describe symptoms or say 'Ambulance'..." id="symptomInput">
+            </div>
+
+            <div
+                style="background: #f1f3f4; padding: 1rem; border-radius: 8px; margin-top: 1rem; display: flex; align-items: center;">
+                <i class="fas fa-map-marker-alt"
+                    style="color: var(--danger-color); margin-right: 1rem; font-size: 1.5rem;"></i>
+                <div>
+                    <strong>Current Location Detected</strong>
+                    <div id="locationText" style="color: #555;">Locating you...</div>
+                </div>
+                <button class="btn btn-primary" style="margin-left: auto; font-size: 0.8rem;" onclick="locateUser()">
+                    <i class="fas fa-crosshairs"></i> Locate
+                </button>
+            </div>
+        </div>
+
+        <div class="hospital-list">
+            {% for hospital in hospitals %}
+            <div class="card mb-4"
+                style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; cursor: pointer;"
+                onclick="showHospitalOnMap('{{ hospital.name }}')">
+                <div>
+                    <h3 style="margin: 0 0 0.5rem 0;">{{ hospital.name }}</h3>
+                    <p style="margin: 0; color: #666;">Distance: <strong>{{ hospital.distance }}</strong></p>
+                    <p style="margin: 0.5rem 0 0 0; color: #333;"><i class="fas fa-phone"></i> {{ hospital.phone }}</p>
+                </div>
+                <div style="text-align: right;">
+                    <div style="font-size: 1.5rem; font-weight: bold; color: var(--success-color);">{{
+                        hospital.available_beds }} Beds</div>
+                    <button class="btn btn-primary" style="padding: 0.5rem 1rem; margin-top: 0.5rem;">Map</button>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Real Leaflet Map -->
+    <div style="flex: 1; min-width: 300px;">
+        <div id="healthMap"
+            style="width: 100%; height: 500px; border-radius: 12px; border: 1px solid #ddd; z-index: 1; position: sticky; top: 20px;">
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+    var map = L.map('healthMap').setView([20.5937, 78.9629], 5); // Default India view
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    var userMarker = null;
+
+    function locateUser() {
+        if (navigator.geolocation) {
+            document.getElementById('locationText').innerText = "Acquiring GPS...";
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+
+                    if (userMarker) {
+                        map.removeLayer(userMarker);
+                    }
+
+                    userMarker = L.marker([lat, lng]).addTo(map)
+                        .bindPopup("<b>You are here</b>").openPopup();
+
+                    map.setView([lat, lng], 14);
+                    document.getElementById('locationText').innerText = "Lat: " + lat.toFixed(4) + ", Lng: " + lng.toFixed(4);
+                    speakText("Location secured.");
+                },
+                (error) => {
+                    console.error("Error getting location:", error);
+                    document.getElementById('locationText').innerText = "Location Access Denied";
+                    alert("Please allow location access to find nearby hospitals.");
+                }
+            );
+        } else {
+            alert("Geolocation is not supported by this browser.");
+        }
+    }
+
+    // Auto-locate on load
+    locateUser();
+
+    // Mock Hospital Data for Map
+    // Ideally this should come from backend based on lat/long, hardcoded for demo
+    var hospitals = [
+        { name: "City General Hospital", lat: 17.3850, lng: 78.4867 }, // Hyd
+        { name: "Community Health Center", lat: 12.9716, lng: 77.5946 }, // Blr
+        { name: "Trauma Care Unit", lat: 28.7041, lng: 77.1025 } // Del
+    ];
+
+    // Add markers for mock hospitals anyway so map isn't empty
+    hospitals.forEach(h => {
+        L.marker([h.lat, h.lng], { icon: redIcon() }).addTo(map).bindPopup(h.name);
+    });
+
+    function redIcon() {
+        return new L.Icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+            popupAnchor: [1, -34],
+            shadowSize: [41, 41]
+        });
+    }
+
+    function initiateEmergencyCall() {
+        if (confirm("Dialing Emergency Services (108). This is a simulation.")) {
+            fetch('/api/emergency_call', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => alert(data.message));
+        }
+    }
+
+    function showHospitalOnMap(name) {
+        var h = hospitals.find(x => x.name === name);
+        if (h) {
+            map.setView([h.lat, h.lng], 15);
+            speakText("Locating " + name);
+        } else {
+            // For mock demo, if not found in list, show a generic one
+            alert("Location data for " + name + " is simulated.");
+        }
+    }
+</script>
+{% endblock %}
+# ---------------------------------------------------------
+# FILE: .\templates\home.html
+# ---------------------------------------------------------
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="hero-section">
+    <span style="color: var(--primary-color); font-weight: bold; font-size: 0.9rem;">
+        <i class="fas fa-circle" style="font-size: 0.6rem;"></i> SYSTEM ONLINE
+    </span>
+    <h2 class="hero-title">Namaste, how can we help today?</h2>
+    <p style="color: #666; font-size: 1.1rem;">Tap a service below or use the microphone to ask for help in your
+        language.</p>
+</div>
+
+<div class="dashboard-grid">
+    <a href="{{ url_for('health') }}" class="service-card health">
+        <div class="card-icon"><i class="fas fa-hospital"></i></div>
+        <div class="card-title">Emergency Health</div>
+        <div class="card-desc">Tap for Ambulance or nearest Hospital.</div>
+    </a>
+
+    <a href="{{ url_for('transport') }}" class="service-card transport">
+        <div class="card-icon"><i class="fas fa-bus"></i></div>
+        <div class="card-title">Transport</div>
+        <div class="card-desc">Bus & Train schedules, Ticket status.</div>
+    </a>
+
+    <a href="{{ url_for('announcements') }}" class="service-card announcements">
+        <div class="card-icon"><i class="fas fa-bullhorn"></i></div>
+        <div class="card-title">Announcements</div>
+        <div class="card-desc">Local news, Weather alerts, & Events.</div>
+    </a>
+
+    <a href="{{ url_for('schemes') }}" class="service-card schemes">
+        <div class="card-icon"><i class="fas fa-file-invoice"></i></div>
+        <div class="card-title">Govt Schemes</div>
+        <div class="card-desc">Pension, Ration card, & Financial Aid.</div>
+    </a>
+
+    <a href="{{ url_for('complaints') }}" class="service-card complaints">
+        <div class="card-icon"><i class="fas fa-inbox"></i></div>
+        <div class="card-title">Complaint Box</div>
+        <div class="card-desc">Register a grievance or check status.</div>
+    </a>
+</div>
+{% endblock %}
+# ---------------------------------------------------------
+# FILE: .\templates\schemes.html
+# ---------------------------------------------------------
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-file-invoice" style="color: var(--success-color);"></i> Government Schemes</h2>
+</div>
+
+<div class="filters" style="margin-bottom: 2rem; display: flex; gap: 1rem; overflow-x: auto; padding-bottom: 0.5rem;">
+    <a href="{{ url_for('schemes', category='All') }}" class="btn btn-primary">All</a>
+    <a href="{{ url_for('schemes', category='Housing') }}" class="btn"
+        style="background: white; border: 1px solid #ddd;">Housing</a>
+    <a href="{{ url_for('schemes', category='Education') }}" class="btn"
+        style="background: white; border: 1px solid #ddd;">Education</a>
+    <a href="{{ url_for('schemes', category='Agriculture') }}" class="btn"
+        style="background: white; border: 1px solid #ddd;">Agriculture</a>
+</div>
+
+<div class="schemes-grid"
+    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem;">
+    {% for scheme in schemes %}
+    <div class="scheme-card"
+        style="background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); border-top: 4px solid var(--success-color);">
+        <span
+            style="background: #e8f5e9; color: var(--success-color); padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.8rem; font-weight: bold;">{{
+            scheme.category }}</span>
+        <h3 style="margin: 1rem 0;">{{ scheme.name }}</h3>
+
+        <div style="margin-bottom: 1.5rem;">
+            <p><strong>Eligibility:</strong> {{ scheme.eligibility }}</p>
+        </div>
+
+        <div style="display: flex; gap: 1rem;">
+            <a href="{{ url_for('scheme_detail', scheme_id=scheme.id) }}" class="btn btn-primary"
+                style="flex: 1; text-align: center;">View Details</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
+# ---------------------------------------------------------
+# FILE: .\templates\scheme_detail.html
+# ---------------------------------------------------------
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-file-alt" style="color: var(--success-color);"></i> {{ scheme.name }}</h2>
+    <a href="{{ url_for('schemes') }}" class="btn">&larr; Back to Schemes</a>
+</div>
+
+<div class="card" style="background: white; padding: 2rem; border-radius: 12px; margin-bottom: 2rem;">
+    <span
+        style="background: #e8f5e9; color: var(--success-color); padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.9rem; font-weight: bold;">
+        {{ scheme.category }}
+    </span>
+
+    <div style="margin-top: 2rem;">
+        <h4>Description</h4>
+        <p>{{ scheme.description }}</p>
+
+        <button class="btn" style="border: 1px solid #ccc;" onclick="alert('Playing voice explanation...')">
+            <i class="fas fa-volume-up"></i> Listen to Explanation
+        </button>
+    </div>
+
+    <div style="margin-top: 2rem;">
+        <h4><i class="fas fa-check-circle" style="color: var(--secondary-color);"></i> Eligibility</h4>
+        <p style="background: #fff3e0; padding: 1rem; border-radius: 8px;">{{ scheme.eligibility }}</p>
+    </div>
+
+    <div style="margin-top: 2rem;">
+        <h4><i class="fas fa-file-upload"></i> Required Documents</h4>
+        <ul>
+            {% for doc in scheme.documents %}
+            <li>{{ doc }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div style="margin-top: 2rem;">
+        <h4><i class="fas fa-list-ol"></i> Application Steps</h4>
+        <ol>
+            {% for step in scheme.steps %}
+            <li>{{ step }}</li>
+            {% endfor %}
+        </ol>
+    </div>
+
+    <div style="margin-top: 2rem; border-top: 1px solid #eee; padding-top: 2rem;">
+        <button class="btn btn-primary"><i class="fas fa-paper-plane"></i> Apply Now</button>
+        <button class="btn btn-secondary" style="margin-left: 1rem; color: #555;"
+            onclick="alert('Downloading form...')"><i class="fas fa-download"></i> Download Form</button>
+    </div>
+</div>
+{% endblock %}
+# ---------------------------------------------------------
+# FILE: .\templates\transport.html
+# ---------------------------------------------------------
+
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Include Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-bus" style="color: var(--primary-color);"></i> Bus & Transport</h2>
+</div>
+
+<div class="transport-search"
+    style="background: white; padding: 2rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+    <div class="form-group">
+        <label>From</label>
+        <div
+            style="display: flex; align-items: center; background: #f1f3f4; padding: 0 1rem; border-radius: 6px; border: 1px solid #ccc;">
+            <i class="fas fa-map-marker-alt" style="color: var(--danger-color); margin-right: 0.5rem;"
+                onclick="locateUser()" title="Refresh Location" style="cursor: pointer;"></i>
+            <input type="text" id="fromLocation" value="Locating..." readonly
+                style="border: none; background: transparent; padding-left: 0; flex: 1;">
+        </div>
+        <small style="color: #666;">Auto-detected GPS Location</small>
+    </div>
+    <div class="form-group">
+        <label>To (Destination)</label>
+        <div style="display: flex; gap: 1rem;">
+            <input type="text" placeholder="Enter destination or speak..." id="destInput" onfocus="this.select()">
+            <button class="btn btn-primary" onclick="startVoiceInput()"><i class="fas fa-microphone"></i></button>
+        </div>
+    </div>
+    <button class="btn btn-primary" style="width: 100%;">Find Route</button>
+</div>
+
+<!-- Real Leaflet Map -->
+<div id="transportMap"
+    style="width: 100%; height: 350px; border-radius: 12px; margin-bottom: 2rem; border: 1px solid #ddd; z-index: 1;">
+</div>
+
+<h3>Upcoming Buses</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Route No</th>
+            <th>Destination</th>
+            <th>ETA</th>
+            <th>Status</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for bus in buses %}
+        <tr>
+            <td><span
+                    style="background: #e3f2fd; color: #1565c0; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: bold;">{{
+                    bus.route_no }}</span></td>
+            <td>{{ bus.destination }}</td>
+            <td style="color: var(--success-color); font-weight: bold;">{{ bus.eta }}</td>
+            <td>On Time</td>
+            <td><button class="btn btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.9rem;"
+                    onclick="focusBusOnMap()">Track</button></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}
+
+{% block scripts %}
+<!-- Include Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+    var map = L.map('transportMap').setView([20.5937, 78.9629], 5);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    var userMarker = null;
+
+    function locateUser() {
+        if (navigator.geolocation) {
+            document.getElementById('fromLocation').value = "Acquiring GPS...";
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+
+                    if (userMarker) {
+                        map.removeLayer(userMarker);
+                    }
+
+                    userMarker = L.marker([lat, lng]).addTo(map)
+                        .bindPopup("<b>Your Location</b>").openPopup();
+
+                    map.setView([lat, lng], 14);
+                    document.getElementById('fromLocation').value = "Lat: " + lat.toFixed(4) + ", Lng: " + lng.toFixed(4);
+                },
+                (error) => {
+                    console.error("Error getting location:", error);
+                    document.getElementById('fromLocation').value = "GPS Access Denied";
+                    alert("Please enable location access for automatic routing.");
+                }
+            );
+        } else {
+            alert("Geolocation is not supported by this browser.");
+        }
+    }
+
+    // Auto-locate
+    locateUser();
+
+    function focusBusOnMap() {
+        // Mock bus location logic relative to map center just for demo
+        var c = map.getCenter();
+        var busLoc = [c.lat + 0.005, c.lng + 0.005];
+        L.marker(busLoc).addTo(map).bindPopup("Bus 204A is here").openPopup();
+        map.setView(busLoc, 14);
+    }
+</script>
+{% endblock %}
+# ---------------------------------------------------------
+# FILE: .\templates\admin\create_announcement.html
+# ---------------------------------------------------------
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2>Create New Announcement</h2>
+    <a href="{{ url_for('dashboard') }}" class="btn">&larr; Back to Dashboard</a>
+</div>
+
+<div class="card" style="background: white; padding: 2rem; border-radius: 12px; max-width: 800px; margin: 0 auto;">
+    <form method="POST">
+        <div class="form-group">
+            <label>Announcement Title</label>
+            <input type="text" name="title" required placeholder="e.g. Health Camp">
+        </div>
+
+        <div class="form-group">
+            <label>Content</label>
+            <textarea name="content" rows="4" required placeholder="Enter detailed announcement text..."></textarea>
+        </div>
+
+        <div class="form-group">
+            <label>Priority</label>
+            <select name="priority">
+                <option value="Normal">Normal</option>
+                <option value="High">High</option>
+                <option value="Critical">Critical</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Schedule Date (Optional)</label>
+            <input type="date" name="scheduled_time">
+        </div>
+
+        <div class="form-group">
+            <label>Voice Recording (Placeholder)</label>
+            <div style="border: 2px dashed #ccc; padding: 1rem; text-align: center; border-radius: 8px;">
+                <p>Click to Record Voice</p>
+                <button type="button" class="btn btn-primary" onclick="alert('Recording simulated...')"><i
+                        class="fas fa-microphone"></i> Rec</button>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Publish Announcement</button>
+    </form>
+</div>
+{% endblock %}
+# ---------------------------------------------------------
+# FILE: .\templates\admin\dashboard.html
+# ---------------------------------------------------------
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2>Admin Dashboard</h2>
+    <a href="{{ url_for('logout') }}" class="btn btn-danger">Logout</a>
+</div>
+
+{% with messages = get_flashed_messages() %}
+{% if messages %}
+<div class="alert" style="background: #d1ecf1; color: #0c5460; padding: 1rem; border-radius: 8px; margin-bottom: 2rem;">
+    {{ messages[0] }}
+</div>
+{% endif %}
+{% endwith %}
+
+<div class="dashboard-grid">
+    <div class="service-card" style="border-left-color: var(--primary-color);">
+        <div class="card-icon"><i class="fas fa-users"></i></div>
+        <div class="card-title">{{ stats.visitors }}</div>
+        <div class="card-desc">Total Visitors Today</div>
+    </div>
+
+    <div class="service-card" style="border-left-color: var(--warning-color);">
+        <div class="card-icon"><i class="fas fa-exclamation-circle"></i></div>
+        <div class="card-title">{{ stats.pending }}</div>
+        <div class="card-desc">Pending Complaints</div>
+    </div>
+
+    <div class="service-card" style="border-left-color: var(--success-color);">
+        <div class="card-icon"><i class="fas fa-check-circle"></i></div>
+        <div class="card-title">{{ stats.resolved }}</div>
+        <div class="card-desc">Resolved Today</div>
+    </div>
+</div>
+
+<div class="mt-4" style="background: white; padding: 2rem; border-radius: 12px; text-align: center;">
+    <h3>Manage Announcements</h3>
+    <p>Post new updates, alerts, or schemes information.</p>
+    <a href="{{ url_for('create_announcement') }}" class="btn btn-primary"><i class="fas fa-plus"></i> Post New
+        Announcement</a>
+</div>
+{% endblock %}
+# ---------------------------------------------------------
+# FILE: .\templates\admin\login.html
+# ---------------------------------------------------------
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Login - SSK</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f0f2f5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 400px;
+            padding: 2rem;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="login-card">
+        <i class="fas fa-user-shield fa-3x" style="color: var(--primary-color); margin-bottom: 1rem;"></i>
+        <h2 style="margin-bottom: 2rem;">Admin Login</h2>
+        <form action="{{ url_for('dashboard') }}">
+            <div class="form-group" style="text-align: left;">
+                <label>Username</label>
+                <input type="text" placeholder="admin">
+            </div>
+            <div class="form-group" style="text-align: left;">
+                <label>Password</label>
+                <input type="password" placeholder="••••••">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Login</button>
+        </form>
+        <p style="margin-top: 1rem;"><a href="{{ url_for('home') }}" style="color: #666; text-decoration: none;">&larr;
+                Back to Home</a></p>
+    </div>
+</body>
+
+</html>

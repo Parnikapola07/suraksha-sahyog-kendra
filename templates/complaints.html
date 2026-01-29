@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-inbox" style="color: #8e24aa;"></i> Complaint Box</h2>
+</div>
+
+<div class="row" style="display: flex; flex-wrap: wrap; gap: 2rem;">
+    <div class="col-md-6" style="flex: 1; min-width: 300px;">
+        <div class="card"
+            style="background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+            <h3 style="margin-top: 0;">Register New Complaint</h3>
+
+            {% if complaint_id %}
+            <div
+                style="background: #e8f5e9; padding: 1rem; border-radius: 8px; border: 1px solid #c8e6c9; margin-bottom: 1rem;">
+                <strong style="color: var(--success-color);">Success!</strong> Your Complaint ID is <strong>{{
+                    complaint_id }}</strong>
+            </div>
+            {% endif %}
+
+            <form method="POST">
+                <div class="form-group">
+                    <label>Complaint Type</label>
+                    <select name="type">
+                        <option>Street Light Issue</option>
+                        <option>Water Leakage</option>
+                        <option>Garbage Collection</option>
+                        <option>Other</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Description (Type or Speak)</label>
+                    <div style="position: relative;">
+                        <textarea name="description" rows="5" placeholder="Describe your issue..."></textarea>
+                        <button type="button" onclick="startVoiceInput()"
+                            style="position: absolute; bottom: 10px; right: 10px; background: none; border: none; color: var(--primary-color); cursor: pointer;">
+                            <i class="fas fa-microphone fa-lg"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%;">Submit Complaint</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-md-6" style="flex: 1; min-width: 300px;">
+        <h3>My Complaints</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Complaint ID</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in history %}
+                <tr>
+                    <td>{{ item.id }}</td>
+                    <td>{{ item.date }}</td>
+                    <td>
+                        <span
+                            style="padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.85rem; font-weight: bold; background: #eee;">
+                            {{ item.status }}
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

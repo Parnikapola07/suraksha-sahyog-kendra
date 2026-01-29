@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-file-alt" style="color: var(--success-color);"></i> {{ scheme.name }}</h2>
+    <a href="{{ url_for('schemes') }}" class="btn">&larr; Back to Schemes</a>
+</div>
+
+<div class="card" style="background: white; padding: 2rem; border-radius: 12px; margin-bottom: 2rem;">
+    <span
+        style="background: #e8f5e9; color: var(--success-color); padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.9rem; font-weight: bold;">
+        {{ scheme.category }}
+    </span>
+
+    <div style="margin-top: 2rem;">
+        <h4>Description</h4>
+        <p>{{ scheme.description }}</p>
+
+        <button class="btn" style="border: 1px solid #ccc;" onclick="alert('Playing voice explanation...')">
+            <i class="fas fa-volume-up"></i> Listen to Explanation
+        </button>
+    </div>
+
+    <div style="margin-top: 2rem;">
+        <h4><i class="fas fa-check-circle" style="color: var(--secondary-color);"></i> Eligibility</h4>
+        <p style="background: #fff3e0; padding: 1rem; border-radius: 8px;">{{ scheme.eligibility }}</p>
+    </div>
+
+    <div style="margin-top: 2rem;">
+        <h4><i class="fas fa-file-upload"></i> Required Documents</h4>
+        <ul>
+            {% for doc in scheme.documents %}
+            <li>{{ doc }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div style="margin-top: 2rem;">
+        <h4><i class="fas fa-list-ol"></i> Application Steps</h4>
+        <ol>
+            {% for step in scheme.steps %}
+            <li>{{ step }}</li>
+            {% endfor %}
+        </ol>
+    </div>
+
+    <div style="margin-top: 2rem; border-top: 1px solid #eee; padding-top: 2rem;">
+        <button class="btn btn-primary"><i class="fas fa-paper-plane"></i> Apply Now</button>
+        <button class="btn btn-secondary" style="margin-left: 1rem; color: #555;"
+            onclick="alert('Downloading form...')"><i class="fas fa-download"></i> Download Form</button>
+    </div>
+</div>
+{% endblock %}

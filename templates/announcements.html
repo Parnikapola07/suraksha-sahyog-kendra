@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2><i class="fas fa-bullhorn" style="color: #fb8c00;"></i> Announcements</h2>
+</div>
+
+<div class="announcements-list">
+    {% for ann in announcements %}
+    <div class="announcement-card"
+        style="background: white; border-left: 4px solid #fb8c00; padding: 1.5rem; margin-bottom: 1rem; border-radius: 0 8px 8px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+            <div>
+                <span style="font-size: 0.8rem; color: #888; text-transform: uppercase;">{{ ann.date }}</span>
+                <h3 style="margin: 0.5rem 0;">{{ ann.title }}</h3>
+                <p style="color: #444;">{{ ann.content }}</p>
+            </div>
+            <button class="btn" style="color: var(--primary-color);" onclick="alert('Playing Audio...')">
+                <i class="fas fa-volume-up fa-2x"></i>
+            </button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

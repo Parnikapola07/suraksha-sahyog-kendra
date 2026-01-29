@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="header-split"
+    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+    <h2>Admin Dashboard</h2>
+    <a href="{{ url_for('logout') }}" class="btn btn-danger">Logout</a>
+</div>
+
+{% with messages = get_flashed_messages() %}
+{% if messages %}
+<div class="alert" style="background: #d1ecf1; color: #0c5460; padding: 1rem; border-radius: 8px; margin-bottom: 2rem;">
+    {{ messages[0] }}
+</div>
+{% endif %}
+{% endwith %}
+
+<div class="dashboard-grid">
+    <div class="service-card" style="border-left-color: var(--primary-color);">
+        <div class="card-icon"><i class="fas fa-users"></i></div>
+        <div class="card-title">{{ stats.visitors }}</div>
+        <div class="card-desc">Total Visitors Today</div>
+    </div>
+
+    <div class="service-card" style="border-left-color: var(--warning-color);">
+        <div class="card-icon"><i class="fas fa-exclamation-circle"></i></div>
+        <div class="card-title">{{ stats.pending }}</div>
+        <div class="card-desc">Pending Complaints</div>
+    </div>
+
+    <div class="service-card" style="border-left-color: var(--success-color);">
+        <div class="card-icon"><i class="fas fa-check-circle"></i></div>
+        <div class="card-title">{{ stats.resolved }}</div>
+        <div class="card-desc">Resolved Today</div>
+    </div>
+</div>
+
+<div class="mt-4" style="background: white; padding: 2rem; border-radius: 12px; text-align: center;">
+    <h3>Manage Announcements</h3>
+    <p>Post new updates, alerts, or schemes information.</p>
+    <a href="{{ url_for('create_announcement') }}" class="btn btn-primary"><i class="fas fa-plus"></i> Post New
+        Announcement</a>
+</div>
+{% endblock %}
