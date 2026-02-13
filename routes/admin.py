@@ -26,14 +26,31 @@ def admin_routes(app):
         if not session.get('admin_logged_in'):
             return redirect(url_for('login'))
         
-        pending_count = Complaint.query.filter(Complaint.status != 'Resolved').count()
-        resolved_count = Complaint.query.filter_by(status='Resolved').count()
+        pending_complaints = Complaint.query.filter(Complaint.status != 'Resolved').order_by(Complaint.date.desc()).all()
+        resolved_complaints = Complaint.query.filter_by(status='Resolved').order_by(Complaint.date.desc()).all()
+        pending_count = len(pending_complaints)
+        resolved_count = len(resolved_complaints)
         
         return render_template("admin/dashboard.html", stats={
             "visitors": 1240,
             "pending": pending_count,
             "resolved": resolved_count
-        })
+        }, pending_complaints=pending_complaints, resolved_complaints=resolved_complaints)
+
+    @app.route("/admin/complaints/<complaint_id>/resolve", methods=["POST"])
+    def resolve_complaint(complaint_id):
+        if not session.get('admin_logged_in'):
+            return redirect(url_for('login'))
+
+        complaint = Complaint.query.get(complaint_id)
+        if complaint:
+            complaint.status = "Resolved"
+            db.session.commit()
+            flash("Complaint marked as resolved.")
+        else:
+            flash("Complaint not found.")
+
+        return redirect(url_for('dashboard'))
 
     @app.route("/admin/announcements/create", methods=["GET", "POST"])
     def create_announcement():

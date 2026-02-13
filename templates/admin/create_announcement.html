@@ -16,7 +16,7 @@
 
         <div class="form-group">
             <label>Content</label>
-            <textarea name="content" rows="4" required placeholder="Enter detailed announcement text..."></textarea>
+            <textarea id="announcement-content" name="content" rows="4" required placeholder="Enter detailed announcement text..."></textarea>
         </div>
 
         <div class="form-group">
@@ -34,15 +34,26 @@
         </div>
 
         <div class="form-group">
-            <label>Voice Recording (Placeholder)</label>
+            <label>Voice Recording</label>
             <div style="border: 2px dashed #ccc; padding: 1rem; text-align: center; border-radius: 8px;">
-                <p>Click to Record Voice</p>
-                <button type="button" class="btn btn-primary" onclick="alert('Recording simulated...')"><i
-                        class="fas fa-microphone"></i> Rec</button>
+                <p>Click to record voice. The text will be added to the content field.</p>
+                <button type="button" class="btn btn-primary" onclick="startAnnouncementVoiceInput()"><i
+                        class="fas fa-microphone"></i> Record</button>
             </div>
         </div>
 
         <button type="submit" class="btn btn-primary" style="width: 100%;">Publish Announcement</button>
     </form>
 </div>
+
+<script src="{{ url_for('static', filename='js/voice.js') }}"></script>
+<script>
+    function startAnnouncementVoiceInput() {
+        const contentField = document.getElementById('announcement-content');
+        if (contentField) {
+            contentField.focus();
+        }
+        startVoiceInput();
+    }
+</script>
 {% endblock %}

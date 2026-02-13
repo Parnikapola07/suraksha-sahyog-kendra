@@ -163,6 +163,20 @@ main {
     color: white;
 }
 
+.btn-success {
+    background-color: var(--success-color);
+    color: white;
+}
+
+.btn-success:hover {
+    background-color: #0f6a00;
+}
+
+.btn-sm {
+    padding: 0.45rem 0.9rem;
+    font-size: 0.9rem;
+}
+
 .voice-btn {
     background-color: var(--primary-color);
     color: white;
@@ -180,6 +194,41 @@ main {
     transform: translateX(-50%);
     z-index: 1000;
     cursor: pointer;
+}
+
+.voice-status {
+    position: fixed;
+    bottom: 6.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(32, 33, 36, 0.9);
+    color: #fff;
+    padding: 0.6rem 1rem;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    z-index: 1000;
+    max-width: 90vw;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+}
+
+.voice-transcript {
+    color: #d7e3ff;
+    font-style: italic;
+    max-width: 55vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.voice-status.listening {
+    background: rgba(26, 115, 232, 0.95);
+}
+
+.voice-status.error {
+    background: rgba(217, 48, 37, 0.95);
 }
 
 /* Forms */

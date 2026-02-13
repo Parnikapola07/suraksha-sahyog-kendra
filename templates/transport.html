@@ -7,63 +7,47 @@
 
 <div class="header-split"
     style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
-    <h2><i class="fas fa-bus" style="color: var(--primary-color);"></i> Bus & Transport</h2>
+    <h2><i class="fas fa-bus" style="color: var(--primary-color);"></i> Bus & Transport Routes</h2>
 </div>
 
 <div class="transport-search"
-    style="background: white; padding: 2rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
-    <div class="form-group">
-        <label>From</label>
-        <div
-            style="display: flex; align-items: center; background: #f1f3f4; padding: 0 1rem; border-radius: 6px; border: 1px solid #ccc;">
-            <i class="fas fa-map-marker-alt" style="color: var(--danger-color); margin-right: 0.5rem;"
-                onclick="locateUser()" title="Refresh Location" style="cursor: pointer;"></i>
-            <input type="text" id="fromLocation" value="Locating..." readonly
-                style="border: none; background: transparent; padding-left: 0; flex: 1;">
+    style="background: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+    <div style="display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 1rem; align-items: flex-end;">
+        <div class="form-group" style="margin-bottom: 0;">
+            <label>From</label>
+            <div style="display: flex; align-items: center; background: #f1f3f4; padding: 0 1rem; border-radius: 6px; border: 1px solid #ccc;">
+                <i class="fas fa-map-marker-alt" style="color: var(--primary-color); margin-right: 0.5rem; cursor: pointer;" onclick="useCurrentLocation()" title="Use current location"></i>
+                <input type="text" id="fromLocation" placeholder="Current location" 
+                    style="border: none; background: transparent; padding: 0.75rem 0; flex: 1;">
+            </div>
         </div>
-        <small style="color: #666;">Auto-detected GPS Location</small>
-    </div>
-    <div class="form-group">
-        <label>To (Destination)</label>
-        <div style="display: flex; gap: 1rem;">
-            <input type="text" placeholder="Enter destination or speak..." id="destInput" onfocus="this.select()">
-            <button class="btn btn-primary" onclick="startVoiceInput()"><i class="fas fa-microphone"></i></button>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label>To (Destination)</label>
+            <input type="text" id="toLocation" placeholder="Enter destination..." 
+                style="width: 100%; padding: 0.75rem; border: 1px solid #ccc; border-radius: 6px;">
         </div>
+        <button class="btn btn-primary" onclick="findRoutes()">
+            <i class="fas fa-search"></i> Find Routes
+        </button>
+        <button class="btn btn-secondary" onclick="startVoiceInput()" title="Voice search">
+            <i class="fas fa-microphone"></i>
+        </button>
     </div>
-    <button class="btn btn-primary" style="width: 100%;">Find Route</button>
 </div>
 
 <!-- Real Leaflet Map -->
 <div id="transportMap"
-    style="width: 100%; height: 350px; border-radius: 12px; margin-bottom: 2rem; border: 1px solid #ddd; z-index: 1;">
+    style="width: 100%; height: 350px; border-radius: 12px; margin-bottom: 2rem; border: 1px solid #ddd; z-index: 1;"></div>
+
+<div id="routesSection">
+    <h3 id="routesTitle" style="display: none;"></h3>
+    <div id="routesList"></div>
+    <div id="noRoutes" style="text-align: center; padding: 2rem; color: #666; display: none;">
+        <i class="fas fa-search" style="font-size: 2rem; margin-bottom: 1rem; opacity: 0.5;"></i>
+        <p>Enter a destination and click "Find Routes" to see available buses</p>
+    </div>
 </div>
 
-<h3>Upcoming Buses</h3>
-<table class="data-table">
-    <thead>
-        <tr>
-            <th>Route No</th>
-            <th>Destination</th>
-            <th>ETA</th>
-            <th>Status</th>
-            <th>Action</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for bus in buses %}
-        <tr>
-            <td><span
-                    style="background: #e3f2fd; color: #1565c0; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: bold;">{{
-                    bus.route_no }}</span></td>
-            <td>{{ bus.destination }}</td>
-            <td style="color: var(--success-color); font-weight: bold;">{{ bus.eta }}</td>
-            <td>On Time</td>
-            <td><button class="btn btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.9rem;"
-                    onclick="focusBusOnMap()">Track</button></td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
 {% endblock %}
 
 {% block scripts %}
@@ -72,51 +56,154 @@
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
     var map = L.map('transportMap').setView([20.5937, 78.9629], 5);
+    var userLocation = null;
+    var userMarker = null;
+    var routeMarkers = [];
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
 
-    var userMarker = null;
-
-    function locateUser() {
+    function useCurrentLocation() {
         if (navigator.geolocation) {
             document.getElementById('fromLocation').value = "Acquiring GPS...";
             navigator.geolocation.getCurrentPosition(
                 (position) => {
-                    const lat = position.coords.latitude;
-                    const lng = position.coords.longitude;
+                    userLocation = {
+                        lat: position.coords.latitude,
+                        lng: position.coords.longitude
+                    };
 
-                    if (userMarker) {
-                        map.removeLayer(userMarker);
-                    }
+                    if (userMarker) map.removeLayer(userMarker);
+                    userMarker = L.marker([userLocation.lat, userLocation.lng], {
+                        icon: L.icon({
+                            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
+                            iconSize: [25, 41],
+                            iconAnchor: [12, 41],
+                            popupAnchor: [1, -34],
+                            shadowSize: [41, 41],
+                            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png'
+                        })
+                    }).addTo(map).bindPopup("<b>Your Location</b>").openPopup();
 
-                    userMarker = L.marker([lat, lng]).addTo(map)
-                        .bindPopup("<b>Your Location</b>").openPopup();
-
-                    map.setView([lat, lng], 14);
-                    document.getElementById('fromLocation').value = "Lat: " + lat.toFixed(4) + ", Lng: " + lng.toFixed(4);
+                    map.setView([userLocation.lat, userLocation.lng], 14);
+                    document.getElementById('fromLocation').value = `Lat: ${userLocation.lat.toFixed(4)}, Lng: ${userLocation.lng.toFixed(4)}`;
                 },
                 (error) => {
-                    console.error("Error getting location:", error);
-                    document.getElementById('fromLocation').value = "GPS Access Denied";
-                    alert("Please enable location access for automatic routing.");
+                    document.getElementById('fromLocation').value = "Enable location access";
+                    alert("Please enable location access.");
                 }
             );
-        } else {
-            alert("Geolocation is not supported by this browser.");
         }
     }
 
-    // Auto-locate
-    locateUser();
-
-    function focusBusOnMap() {
-        // Mock bus location logic relative to map center just for demo
-        var c = map.getCenter();
-        var busLoc = [c.lat + 0.005, c.lng + 0.005];
-        L.marker(busLoc).addTo(map).bindPopup("Bus 204A is here").openPopup();
-        map.setView(busLoc, 14);
+    function clearRouteMarkers() {
+        routeMarkers.forEach(m => map.removeLayer(m));
+        routeMarkers = [];
     }
+
+    function findRoutes() {
+        const fromEl = document.getElementById('fromLocation');
+        const toEl = document.getElementById('toLocation');
+        
+        if (!toEl.value.trim()) {
+            alert("Please enter a destination");
+            return;
+        }
+
+        const payload = {
+            to: toEl.value.trim(),
+            latitude: userLocation ? userLocation.lat : null,
+            longitude: userLocation ? userLocation.lng : null
+        };
+
+        if (fromEl.value && !fromEl.value.includes("Lat:")) {
+            payload.from = fromEl.value;
+        } else if (userLocation) {
+            payload.from = null; // Will use current location
+        } else {
+            alert("Please set your current location or enter a starting point");
+            return;
+        }
+
+        fetch('/api/bus_routes', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'success') {
+                displayRoutes(data);
+            } else {
+                alert("Error: " + (data.message || "Unknown error"));
+            }
+        })
+        .catch(e => alert("Error fetching routes: " + e.message));
+    }
+
+    function displayRoutes(data) {
+        const listEl = document.getElementById('routesList');
+        const titleEl = document.getElementById('routesTitle');
+        const noRoutesEl = document.getElementById('noRoutes');
+
+        listEl.innerHTML = '';
+        clearRouteMarkers();
+
+        titleEl.textContent = `Routes from ${data.from} to ${data.to}`;
+        titleEl.style.display = 'block';
+        noRoutesEl.style.display = 'none';
+
+        data.routes.forEach((route, idx) => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.style.cssText = 'background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 1rem; cursor: pointer; transition: all 0.3s;';
+            
+            const stopsHtml = route.stops.map((stop, i) => `
+                <div style="display: flex; align-items: center; margin: 0.5rem 0;">
+                    <span style="background: #e3f2fd; color: #1565c0; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 0.5rem; font-weight: bold;">${i+1}</span>
+                    <span style="flex: 1; font-size: 0.9rem;">${stop.name}</span>
+                    <span style="color: #666; font-size: 0.85rem;">${stop.time}</span>
+                </div>
+            `).join('');
+
+            card.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem;">
+                    <div>
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                            ${route.buses.map(b => `<span style="background: #e3f2fd; color: #1565c0; padding: 0.25rem 0.75rem; border-radius: 4px; font-weight: bold; font-size: 0.9rem;">${b}</span>`).join('')}
+                        </div>
+                        <div style="font-size: 1.1rem; font-weight: bold; color: #333;">
+                            ${route.departure} — ${route.arrival}
+                        </div>
+                        <div style="color: #666; font-size: 0.9rem;">
+                            ${route.duration} • ${route.fare} • ${route.connections} connection${route.connections > 1 ? 's' : ''}
+                        </div>
+                    </div>
+                    <button class="btn btn-primary" style="padding: 0.5rem 1rem;" onclick="showRouteOnMap(${idx})">Map</button>
+                </div>
+                <div style="border-top: 1px solid #eee; padding-top: 1rem;">
+                    <strong style="font-size: 0.9rem;">Stops:</strong>
+                    ${stopsHtml}
+                </div>
+            `;
+
+            card.onmouseover = () => card.style.boxShadow = '0 4px 8px rgba(0,0,0,0.15)';
+            card.onmouseout = () => card.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
+            
+            listEl.appendChild(card);
+
+            // Store route data for mapping
+            route.mapIndex = idx;
+        });
+    }
+
+    function showRouteOnMap(routeIdx) {
+        // This would visualize the route on map
+        alert("Route visualization for bus " + routeIdx);
+    }
+
+    // Auto-locate on page load
+    window.addEventListener('load', useCurrentLocation);
 </script>
 {% endblock %}

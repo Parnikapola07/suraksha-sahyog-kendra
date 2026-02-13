@@ -11,7 +11,7 @@
     <div style="display: flex; gap: 1rem;">
         <button class="btn btn-danger" onclick="initiateEmergencyCall()"><i class="fas fa-phone-alt"></i> CALL
             108</button>
-        <button class="btn btn-primary" onclick="startVoiceInput()"><i class="fas fa-microphone"></i> Voice
+        <button class="btn btn-primary" onclick="startHealthVoiceSearch()"><i class="fas fa-microphone"></i> Voice
             Search</button>
     </div>
 </div>
@@ -19,9 +19,10 @@
 <div class="row" style="display: flex; gap: 2rem; flex-wrap: wrap;">
     <div style="flex: 1; min-width: 300px;">
         <div class="search-box mb-4">
-            <label>Find Nearest Help</label>
+            <label>Find Nearest Hospital</label>
             <div class="form-group" style="position: relative;">
-                <input type="text" placeholder="Describe symptoms or say 'Ambulance'..." id="symptomInput">
+                <input type="text" placeholder="Search hospital name, phone, type 'ambulance'..." id="symptomInput">
+                <small style="color: #666; margin-top: 0.25rem; display: block;">💡 Tip: Type your city name to filter hospitals near you</small>
             </div>
 
             <div
@@ -36,26 +37,35 @@
                     <i class="fas fa-crosshairs"></i> Locate
                 </button>
             </div>
+
+            <div style="background: #f8f9fa; padding: 1rem; border-radius: 8px; margin-top: 1rem;">
+                <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                    <strong>Nearby Hospitals (Free OSM)</strong>
+                    <button class="btn btn-secondary" onclick="fetchNearbyPlaces()">
+                        <i class="fas fa-hospital"></i> Find Nearby
+                    </button>
+                </div>
+                <!-- <small style="color: #666; margin-top: 0.5rem; display: block;">Powered by OpenStreetMap Overpass (no API key)</small> -->
+            </div>
         </div>
 
-        <div class="hospital-list">
-            {% for hospital in hospitals %}
-            <div class="card mb-4"
-                style="background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; cursor: pointer;"
-                onclick="showHospitalOnMap('{{ hospital.name }}')">
-                <div>
-                    <h3 style="margin: 0 0 0.5rem 0;">{{ hospital.name }}</h3>
-                    <p style="margin: 0; color: #666;">Distance: <strong>{{ hospital.distance }}</strong></p>
-                    <p style="margin: 0.5rem 0 0 0; color: #333;"><i class="fas fa-phone"></i> {{ hospital.phone }}</p>
-                </div>
-                <div style="text-align: right;">
-                    <div style="font-size: 1.5rem; font-weight: bold; color: var(--success-color);">{{
-                        hospital.available_beds }} Beds</div>
-                    <button class="btn btn-primary" style="padding: 0.5rem 1rem; margin-top: 0.5rem;">Map</button>
-                </div>
-            </div>
-            {% endfor %}
+        <div id="loadingSpinner" style="text-align: center; padding: 2rem; display: none;">
+            <i class="fas fa-spinner fa-spin" style="font-size: 2rem; color: var(--primary-color);"></i>
+            <p>Finding hospitals near you...</p>
         </div>
+        <div id="nearbySection" style="margin-top: 1.5rem;">
+            <h3 style="margin-bottom: 0.75rem;">Nearby Hospitals</h3>
+            <div class="hospital-list" id="nearbyList"></div>
+            <div id="noNearbyResults" style="display:none; color:#777; margin-top:0.5rem;">
+                No nearby hospitals found.
+            </div>
+        </div>
+        <h3 style="margin-bottom: 0.75rem;">Hospitals</h3>
+        <div class="hospital-list" id="hospitalList">
+            
+        </div>
+
+        
     </div>
 
     <!-- Real Leaflet Map -->
@@ -71,59 +81,15 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
-    var map = L.map('healthMap').setView([20.5937, 78.9629], 5); // Default India view
+    var map = L.map('healthMap').setView([20.5937, 78.9629], 5);
+    var userMarker = null;
+    var hospitalMarkers = [];
+    var nearbyMarkers = [];
+    var userLocation = null;
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
-
-    var userMarker = null;
-
-    function locateUser() {
-        if (navigator.geolocation) {
-            document.getElementById('locationText').innerText = "Acquiring GPS...";
-            navigator.geolocation.getCurrentPosition(
-                (position) => {
-                    const lat = position.coords.latitude;
-                    const lng = position.coords.longitude;
-
-                    if (userMarker) {
-                        map.removeLayer(userMarker);
-                    }
-
-                    userMarker = L.marker([lat, lng]).addTo(map)
-                        .bindPopup("<b>You are here</b>").openPopup();
-
-                    map.setView([lat, lng], 14);
-                    document.getElementById('locationText').innerText = "Lat: " + lat.toFixed(4) + ", Lng: " + lng.toFixed(4);
-                    speakText("Location secured.");
-                },
-                (error) => {
-                    console.error("Error getting location:", error);
-                    document.getElementById('locationText').innerText = "Location Access Denied";
-                    alert("Please allow location access to find nearby hospitals.");
-                }
-            );
-        } else {
-            alert("Geolocation is not supported by this browser.");
-        }
-    }
-
-    // Auto-locate on load
-    locateUser();
-
-    // Mock Hospital Data for Map
-    // Ideally this should come from backend based on lat/long, hardcoded for demo
-    var hospitals = [
-        { name: "City General Hospital", lat: 17.3850, lng: 78.4867 }, // Hyd
-        { name: "Community Health Center", lat: 12.9716, lng: 77.5946 }, // Blr
-        { name: "Trauma Care Unit", lat: 28.7041, lng: 77.1025 } // Del
-    ];
-
-    // Add markers for mock hospitals anyway so map isn't empty
-    hospitals.forEach(h => {
-        L.marker([h.lat, h.lng], { icon: redIcon() }).addTo(map).bindPopup(h.name);
-    });
 
     function redIcon() {
         return new L.Icon({
@@ -136,6 +102,279 @@
         });
     }
 
+    function greenIcon() {
+        return new L.Icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+            popupAnchor: [1, -34],
+            shadowSize: [41, 41]
+        });
+    }
+
+    function blueIcon() {
+        return new L.Icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+            popupAnchor: [1, -34],
+            shadowSize: [41, 41]
+        });
+    }
+
+    function clearMarkers() {
+        hospitalMarkers.forEach(m => map.removeLayer(m));
+        hospitalMarkers = [];
+    }
+
+    function clearNearbyMarkers() {
+        nearbyMarkers.forEach(m => map.removeLayer(m));
+        nearbyMarkers = [];
+    }
+
+    function dialHospital(phone) {
+        if (phone) {
+            speakText(`Calling hospital on ${phone}`);
+            fetch('/api/dial', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({phone})
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.status === 'calling') {
+                    alert(`Calling: ${phone}`);
+                }
+            })
+            .catch(e => console.error('Dial error:', e));
+        }
+    }
+
+    function showHospitalOnMap(name, lat, lng) {
+        if (lat && lng) {
+            map.setView([lat, lng], 15);
+            speakText(`Showing location of ${name}`);
+        }
+    }
+
+    function displayHospitals(hospitals) {
+        const listEl = document.getElementById('hospitalList');
+        const noResultsEl = document.getElementById('noHospitalResults');
+        
+        if (!listEl) {
+            console.error('hospitalList element not found');
+            return;
+        }
+
+        listEl.innerHTML = '';
+
+        if (hospitals.length === 0) {
+            if (noResultsEl) noResultsEl.style.display = 'block';
+            return;
+        }
+
+        if (noResultsEl) noResultsEl.style.display = 'none';
+        clearMarkers();
+
+        hospitals.forEach(h => {
+            const card = document.createElement('div');
+            card.className = 'card mb-4';
+            card.style.cssText = 'background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; cursor: pointer;';
+            card.innerHTML = `
+                <div>
+                    <h3 style="margin: 0 0 0.5rem 0;">${h.name}</h3>
+                    <p style="margin: 0; color: #666;">Distance: <strong>${h.distance}</strong></p>
+                    <p style="margin: 0.5rem 0 0 0; color: #333;"><i class="fas fa-phone"></i> ${h.phone}</p>
+                    <p style="margin: 0.25rem 0 0 0; color: #666; font-size: 0.9rem;"><i class="fas fa-hospital"></i> Type: ${h.type}</p>
+                </div>
+                <div style="text-align: right;">
+                    <button class="btn btn-primary" style="padding: 0.5rem 1rem; margin-top: 0.5rem;" onclick="event.stopPropagation(); showHospitalOnMap('${h.name}', ${h.lat}, ${h.lng})">Map</button>
+                    <button class="btn btn-success" style="padding: 0.5rem 1rem; margin-top: 0.5rem; font-size: 0.9rem;" onclick="event.stopPropagation(); dialHospital('${h.phone}')">Call</button>
+                </div>
+            `;
+            card.onclick = () => showHospitalOnMap(h.name, h.lat, h.lng);
+            listEl.appendChild(card);
+
+            // Add marker to map
+            const marker = L.marker([h.lat, h.lng], { icon: redIcon() })
+                .addTo(map)
+                .bindPopup(`<b>${h.name}</b><br/>Distance: ${h.distance}<br/>Phone: ${h.phone}`);
+            hospitalMarkers.push(marker);
+        });
+    }
+
+    function locateUser() {
+        const loadingEl = document.getElementById('loadingSpinner');
+        const locationEl = document.getElementById('locationText');
+        
+        if (navigator.geolocation) {
+            if (loadingEl) loadingEl.style.display = 'block';
+            if (locationEl) locationEl.innerText = "Acquiring GPS...";
+            
+            const timeoutId = setTimeout(() => {
+                console.warn('Geolocation timeout, using default location');
+                if (locationEl) locationEl.innerText = "Using default location";
+                userLocation = { lat: 20.5937, lng: 78.9629 };
+                fetchHospitals(20.5937, 78.9629); // Default India center
+                fetchNearbyPlaces();
+            }, 8000);
+            
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    clearTimeout(timeoutId);
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+                    userLocation = {lat, lng};
+
+                    if (userMarker) map.removeLayer(userMarker);
+                    userMarker = L.marker([lat, lng], { icon: greenIcon() })
+                        .addTo(map)
+                        .bindPopup("<b>Your Location</b>")
+                        .openPopup();
+
+                    map.setView([lat, lng], 14);
+                    if (locationEl) locationEl.innerText = `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+                    speakText("Location secured. Finding hospitals near you.");
+                    
+                    fetchHospitals(lat, lng);
+                    fetchNearbyPlaces();
+                },
+                (error) => {
+                    clearTimeout(timeoutId);
+                    console.warn("Geolocation error, using default location:", error);
+                    if (locationEl) locationEl.innerText = "Using default location";
+                    userLocation = { lat: 20.5937, lng: 78.9629 };
+                    fetchHospitals(20.5937, 78.9629); // Default India center
+                    fetchNearbyPlaces();
+                },
+                { timeout: 10000, enableHighAccuracy: false }
+            );
+        } else {
+            alert("Geolocation is not supported by this browser.");
+            userLocation = { lat: 20.5937, lng: 78.9629 };
+            fetchHospitals(20.5937, 78.9629); // Default India center
+            fetchNearbyPlaces();
+        }
+    }
+
+    function fetchHospitals(lat, lng) {
+        const loadingEl = document.getElementById('loadingSpinner');
+        if (loadingEl) loadingEl.style.display = 'block';
+        
+        // Fetch hospitals near this location
+        fetch('/api/hospitals', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({latitude: lat, longitude: lng})
+        })
+        .then(r => {
+            if (!r.ok) {
+                return r.json().then(data => {
+                    throw new Error(data.message || `HTTP ${r.status}`);
+                });
+            }
+            return r.json();
+        })
+        .then(data => {
+            if (loadingEl) loadingEl.style.display = 'none';
+            console.log('Hospitals data:', data);
+            if (data.status === 'success') {
+                displayHospitals(data.hospitals);
+            } else {
+                alert("Could not fetch hospitals: " + (data.message || "Unknown error"));
+            }
+        })
+        .catch(e => {
+            if (loadingEl) loadingEl.style.display = 'none';
+            console.error('Fetch error:', e);
+            alert("Error fetching hospitals: " + e.message);
+        });
+    }
+
+    function displayNearbyPlaces(places) {
+        const listEl = document.getElementById('nearbyList');
+        const noResultsEl = document.getElementById('noNearbyResults');
+
+        if (!listEl) return;
+        listEl.innerHTML = '';
+
+        if (!places || places.length === 0) {
+            if (noResultsEl) noResultsEl.style.display = 'block';
+            clearNearbyMarkers();
+            return;
+        }
+
+        if (noResultsEl) noResultsEl.style.display = 'none';
+        clearNearbyMarkers();
+
+        places.forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'card mb-4';
+            card.style.cssText = 'background: white; padding: 1.25rem; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); display: flex; justify-content: space-between; align-items: center; cursor: pointer;';
+            card.innerHTML = `
+                <div>
+                    <h3 style="margin: 0 0 0.35rem 0;">${p.name}</h3>
+                    <p style="margin: 0; color: #666;">Distance: <strong>${p.distance}</strong></p>
+                    ${p.address ? `<p style="margin: 0.35rem 0 0 0; color: #555; font-size: 0.9rem;">${p.address}</p>` : ''}
+                </div>
+                <div style="text-align: right;">
+                    <button class="btn btn-primary" style="padding: 0.45rem 0.9rem;" onclick="event.stopPropagation(); showHospitalOnMap('${p.name}', ${p.lat}, ${p.lng})">Map</button>
+                </div>
+            `;
+            card.onclick = () => showHospitalOnMap(p.name, p.lat, p.lng);
+            listEl.appendChild(card);
+
+            const marker = L.marker([p.lat, p.lng], { icon: blueIcon() })
+                .addTo(map)
+                .bindPopup(`<b>${p.name}</b><br/>Distance: ${p.distance}${p.address ? `<br/>${p.address}` : ''}`);
+            nearbyMarkers.push(marker);
+        });
+    }
+
+    function fetchNearbyPlaces() {
+        if (!userLocation) {
+            locateUser();
+            return;
+        }
+
+        fetch('/api/nearby', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                latitude: userLocation.lat,
+                longitude: userLocation.lng,
+                category: 'hospital'
+            })
+        })
+        .then(r => {
+            if (!r.ok) {
+                return r.json().then(data => {
+                    throw new Error(data.message || `HTTP ${r.status}`);
+                });
+            }
+            return r.json();
+        })
+        .then(data => {
+            if (data.status === 'success') {
+                displayNearbyPlaces(data.places);
+            } else {
+                alert("Could not fetch nearby places: " + (data.message || "Unknown error"));
+            }
+        })
+        .catch(e => {
+            console.error('Nearby fetch error:', e);
+            alert("Error fetching nearby places: " + e.message);
+        });
+    }
+
+    function startHealthVoiceSearch() {
+        const input = document.getElementById('symptomInput');
+        if (input) input.focus();
+        startVoiceInput();
+    }
+
     function initiateEmergencyCall() {
         if (confirm("Dialing Emergency Services (108). This is a simulation.")) {
             fetch('/api/emergency_call', { method: 'POST' })
@@ -144,15 +383,40 @@
         }
     }
 
-    function showHospitalOnMap(name) {
-        var h = hospitals.find(x => x.name === name);
-        if (h) {
-            map.setView([h.lat, h.lng], 15);
-            speakText("Locating " + name);
-        } else {
-            // For mock demo, if not found in list, show a generic one
-            alert("Location data for " + name + " is simulated.");
+    function filterHospitals() {
+        const inputEl = document.getElementById('symptomInput');
+        const noResultsEl = document.getElementById('noHospitalResults');
+        
+        if (!inputEl) return;
+        
+        const query = (inputEl.value || '').toLowerCase().trim();
+        const cards = document.querySelectorAll('#hospitalList .card');
+        let visibleCount = 0;
+
+        cards.forEach(card => {
+            const text = card.textContent.toLowerCase();
+            const isMatch = query === '' || text.includes(query);
+            card.style.display = isMatch ? 'flex' : 'none';
+            if (isMatch) visibleCount += 1;
+        });
+
+        if (noResultsEl) {
+            noResultsEl.style.display = visibleCount === 0 && query !== '' ? 'block' : 'none';
         }
     }
+
+    // Setup event listener when input element exists
+    document.addEventListener('DOMContentLoaded', () => {
+        const inputEl = document.getElementById('symptomInput');
+        if (inputEl) {
+            inputEl.addEventListener('input', filterHospitals);
+        }
+    });
+    
+    // Auto-locate on page load
+    window.addEventListener('load', () => {
+        console.log('Health page loaded, starting location fetch...');
+        setTimeout(locateUser, 500);
+    });
 </script>
 {% endblock %}

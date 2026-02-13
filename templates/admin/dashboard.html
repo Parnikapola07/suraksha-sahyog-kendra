@@ -41,4 +41,72 @@
     <a href="{{ url_for('create_announcement') }}" class="btn btn-primary"><i class="fas fa-plus"></i> Post New
         Announcement</a>
 </div>
+
+<div class="mt-4" style="background: white; padding: 2rem; border-radius: 12px;">
+    <h3 style="margin-bottom: 1rem;">Pending Complaints</h3>
+    {% if pending_complaints %}
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="text-align: left; border-bottom: 1px solid #eee;">
+                    <th style="padding: 0.75rem;">ID</th>
+                    <th style="padding: 0.75rem;">Type</th>
+                    <th style="padding: 0.75rem;">Description</th>
+                    <th style="padding: 0.75rem;">Status</th>
+                    <th style="padding: 0.75rem;">Date</th>
+                    <th style="padding: 0.75rem;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for complaint in pending_complaints %}
+                <tr style="border-bottom: 1px solid #f3f3f3;">
+                    <td style="padding: 0.75rem;">{{ complaint.id }}</td>
+                    <td style="padding: 0.75rem;">{{ complaint.type }}</td>
+                    <td style="padding: 0.75rem;">{{ complaint.description }}</td>
+                    <td style="padding: 0.75rem;">{{ complaint.status }}</td>
+                    <td style="padding: 0.75rem;">{{ complaint.date }}</td>
+                    <td style="padding: 0.75rem;">
+                        <form method="POST" action="{{ url_for('resolve_complaint', complaint_id=complaint.id) }}">
+                            <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> Resolve</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p style="color: #666;">No pending complaints.</p>
+    {% endif %}
+</div>
+
+<div class="mt-4" style="background: white; padding: 2rem; border-radius: 12px;">
+    <h3 style="margin-bottom: 1rem;">Resolved Complaints</h3>
+    {% if resolved_complaints %}
+    <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="text-align: left; border-bottom: 1px solid #eee;">
+                    <th style="padding: 0.75rem;">ID</th>
+                    <th style="padding: 0.75rem;">Type</th>
+                    <th style="padding: 0.75rem;">Description</th>
+                    <th style="padding: 0.75rem;">Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for complaint in resolved_complaints %}
+                <tr style="border-bottom: 1px solid #f3f3f3;">
+                    <td style="padding: 0.75rem;">{{ complaint.id }}</td>
+                    <td style="padding: 0.75rem;">{{ complaint.type }}</td>
+                    <td style="padding: 0.75rem;">{{ complaint.description }}</td>
+                    <td style="padding: 0.75rem;">{{ complaint.date }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p style="color: #666;">No resolved complaints yet.</p>
+    {% endif %}
+</div>
 {% endblock %}
